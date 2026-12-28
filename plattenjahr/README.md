@@ -14,6 +14,6 @@ Diese Web-App ersetzt die gedruckten Karten und Joker. Jedes Handy hält die eig
 - `engine.js` Regeln, läuft nur beim Host. Mitspieler bekommen den laufenden Song erst beim Aufdecken geschickt.
 - `songs.js` 324 Songs: Jahr, Interpret, Titel, Spotify-ID, deutsch (rund 32 %).
 - Direktverbindung per WebRTC. [PeerJS](https://peerjs.com) 1.5.5 (MIT) liegt bei, sein öffentlicher Server vermittelt nur den Aufbau.
-- Ausweichweg (`relay.js`): Kommt nach 4 Sekunden keine Direktverbindung zustande, laufen die Nachrichten über öffentliche MQTT-Vermittler (EMQX, HiveMQ). Sie sind mit AES-GCM verschlüsselt, der Schlüssel entsteht aus dem Raumcode.
+- Ausweichweg (`relay.js`): Kommt nach 4 Sekunden keine Direktverbindung zustande, laufen die Nachrichten über öffentliche MQTT-Vermittler (Eclipse, EMQX, HiveMQ). Sie sind mit AES-GCM verschlüsselt, der Schlüssel entsteht aus dem Raumcode.
 - `qrcode.js`: qrcode-generator (MIT). Schriften: Bowlby One und Figtree (SIL OFL).
 - Test: `node tests/engine.test.js`

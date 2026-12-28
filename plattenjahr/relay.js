@@ -2,7 +2,7 @@
    Nachrichten laufen über öffentliche MQTT-Vermittler, verschlüsselt mit einem Schlüssel aus dem Raumcode. */
 (function (root) {
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const BROKER = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const BROKER = ['wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   const str = (s) => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
   const packet = (typ, body) => { let n = body.length; const l = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; l.push(b); } while (n); const o = new Uint8Array(1 + l.length + body.length); o[0] = typ; o.set(l, 1); o.set(body, 1 + l.length); return o; };
   /* Kleiner MQTT-3.1.1-Client: verbinden, ein Thema abonnieren, senden (QoS 0) */

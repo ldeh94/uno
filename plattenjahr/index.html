@@ -39,7 +39,7 @@ div.st{display:flex;align-items:center;justify-content:center;border-radius:14px
 #netz{background:var(--senf);color:var(--petrol);border-radius:12px;padding:10px 14px;font-weight:700}
 ol,ul{margin:6px 0 0;padding-left:22px}li{margin-bottom:7px}a{color:var(--senf)}
 </style></head><body><main id="app"></main><div id="toast" role="status" hidden></div>
-<script src="songs.js?v=12"></script><script src="engine.js?v=12"></script><script src="qrcode.js?v=12"></script><script src="peerjs.min.js?v=12"></script><script src="relay.js?v=12"></script>
+<script src="songs.js?v=13"></script><script src="engine.js?v=13"></script><script src="qrcode.js?v=13"></script><script src="peerjs.min.js?v=13"></script><script src="relay.js?v=13"></script>
 <script>
 'use strict';
 const PUBLIC='https://ldeh94.github.io/uno/plattenjahr/', PRE='plattenjahr-', N=window.Native;
@@ -151,14 +151,14 @@ function gastPeer(){
   const lauf=my.lauf=(my.lauf||0)+1,gilt=()=>net===my&&my.lauf===lauf;my.letzt=Date.now();my.antwort=false;
   const nochmal=()=>{if(!gilt())return;my.offen=false;male();clearTimeout(my.tm);my.tm=setTimeout(()=>gilt()&&gastPeer(),1500);};
   const nimm=(c)=>{
-    c.on('open',()=>{if(!gilt()||my.antwort)return;send(c,{t:'hallo',key:KEY,name:my.name});});
+    c.on('open',()=>{if(!gilt()||my.antwort)return;my.diag=(my.diag||'')+(c.relay?'U':'D');send(c,{t:'hallo',key:KEY,name:my.name});});
     c.on('data',(m)=>{if(!gilt())return;if(!my.antwort){my.antwort=true;my.conn=c;clearTimeout(my.tr);if(c.relay)my.umweg=true;}if(my.conn===c)gastMsg(m);else if(c.relay)c.close();});
     const zu=()=>{if(gilt()&&my.conn===c)nochmal();};c.on('close',zu);c.on('error',zu);return c;};
   const umweg=(nr)=>{if(!gilt()||my.antwort||nr>=Relay.anzahl*2)return;const c=nimm(Relay.gast(my.code,nr,RELAYS));my.tr=setTimeout(()=>{if(gilt()&&!my.antwort){c.close();umweg(nr+1);}},6000);};
   if(my.umweg||NUR_RELAY)return umweg(0);
   my.tr=setTimeout(()=>umweg(0),4000);
   const p=my.peer=new Peer(peerOpt());
-  p.on('open',()=>{if(gilt()&&my.peer===p)nimm(p.connect(PRE+my.code,{reliable:true,serialization:'json'}));});
+  p.on('open',()=>{my.diag=(my.diag||'')+'V';if(gilt()&&my.peer===p)nimm(p.connect(PRE+my.code,{reliable:true,serialization:'json'}));});
   p.on('error',()=>{if(!gilt()||my.peer!==p||my.antwort)return;clearTimeout(my.tr);umweg(0);});
 }
 function gastMsg(m){
@@ -170,7 +170,7 @@ function gastMsg(m){
   if(m.t==='hinweis')toast(clean(m.msg,160));if(m.t==='nein')raus(clean(m.msg,160));
   if(m.t==='ende'){setze('raum',null);raus('Das Spiel wurde beendet.');}
 }
-setInterval(()=>{if(!net||net.rolle!=='gast')return;if(net.offen)send(net.conn,{t:'ping'});const w=Date.now()-net.letzt;if(net.da&&w>12000)net.offen&&(net.offen=false,male()),gastPeer();else if(!net.da&&w>28000)raus('Raum nicht gefunden. Stimmt der Code, und ist das Gerät mit dem Raum noch offen?');},4000);
+setInterval(()=>{if(!net||net.rolle!=='gast')return;if(net.offen)send(net.conn,{t:'ping'});const w=Date.now()-net.letzt;if(net.da&&w>12000)net.offen&&(net.offen=false,male()),gastPeer();else if(!net.da&&w>28000)raus((/[UD]/.test(net.diag||'')?'Der Raum antwortet nicht. Stimmt der Code, und ist das Gerät mit dem Raum noch offen und auf Version 1.2?':'Dieses Netz blockiert die Verbindung. Schalte kurz auf Mobilfunk um und versuche es nochmal.')+' (Diagnose '+(net.diag||'0')+')');},4000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;wach();if(net&&net.rolle==='gast'&&net.da&&Date.now()-net.letzt>6000)gastPeer();});
 async function wach(){try{if(net&&navigator.wakeLock&&!document.hidden)await navigator.wakeLock.request('screen')}catch(e){}}
 function raus(msg){const n=net;net=null;V=null;bild='start';fehler=msg||'';if(n){clearTimeout(n.tm);if(n.rolle==='host'){n.leute.forEach((l)=>send(l.conn,{t:'ende'}));if(N)N.stop();}clearTimeout(n.tr);setTimeout(()=>{try{n.peer&&n.peer.destroy()}catch(e){}try{n.relay&&n.relay.close()}catch(e){}try{n.conn&&n.conn.close()}catch(e){}},400);}ton.uri=null;male();}

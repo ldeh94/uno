@@ -39,7 +39,7 @@ div.st{display:flex;align-items:center;justify-content:center;border-radius:14px
 #netz{background:var(--senf);color:var(--petrol);border-radius:12px;padding:10px 14px;font-weight:700}
 ol,ul{margin:6px 0 0;padding-left:22px}li{margin-bottom:7px}a{color:var(--senf)}
 </style></head><body><main id="app"></main><div id="toast" role="status" hidden></div>
-<script src="songs.js"></script><script src="engine.js"></script><script src="qrcode.js"></script><script src="peerjs.min.js"></script>
+<script src="songs.js?v=12"></script><script src="engine.js?v=12"></script><script src="qrcode.js?v=12"></script><script src="peerjs.min.js?v=12"></script><script src="relay.js?v=12"></script>
 <script>
 'use strict';
 const PUBLIC='https://ldeh94.github.io/uno/plattenjahr/', PRE='plattenjahr-', N=window.Native;
@@ -67,6 +67,8 @@ function peerOpt(){
   if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){const b=new URLSearchParams(location.search).get('broker');if(b){const [h,p]=b.split(':');Object.assign(o,{host:h,port:+p,path:'/',secure:false});}}
   return o;
 }
+const LOKAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname), QS=new URLSearchParams(location.search);
+const RELAYS=LOKAL&&QS.get('broker')?(QS.get('relay')?['ws://'+QS.get('relay')]:[]):undefined, NUR_RELAY=LOKAL&&QS.has('nurrelay');
 const send=(c,m)=>{try{if(c&&c.open)c.send(m)}catch(e){}};
 const netText=(e)=>({'peer-unavailable':'Raum nicht gefunden. Stimmt der Code, und ist das Gerät mit dem Raum noch offen?','browser-incompatible':'Dieser Browser kann leider keine Direktverbindungen.'}[e&&e.type]||'Keine Verbindung. Prüfe dein Internet und versuche es nochmal.');
 
@@ -82,15 +84,19 @@ function hostWeiter(){
 }
 function hostPeer(v){
   const my=net,p=my.peer=new Peer(PRE+my.code,peerOpt());
+  if(!my.relay||my.relay.code!==my.code){if(my.relay)my.relay.close();const code=my.code;my.relay=Relay.host(code,{offen:(o)=>{if(net!==my||my.code!==code)return;my.relayOffen=o;if(o&&!my.offen){my.offen=true;male();}},verbindung:(c)=>annehmen(my,c)},RELAYS);my.relay.code=code;}
   p.on('open',()=>{if(net!==my)return;my.offen=true;my.weg=false;male();});
   p.on('error',(e)=>{if(net!==my||my.peer!==p)return;
     if(e.type==='unavailable-id'){try{p.destroy()}catch(x){} if(!my.S)my.code=zeichen(5,'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');if(v<20)setTimeout(()=>net===my&&hostPeer(v+1),my.S?3000:200);return;}
-    if(!my.offen&&!my.S){raus(netText(e));return;} my.weg=true;male();});
+    if(!my.offen&&!my.S){setTimeout(()=>{if(net===my&&!my.offen)raus(netText(e));},9000);return;} my.weg=true;male();});
   p.on('disconnected',()=>{if(net!==my||p.destroyed)return;my.weg=true;setTimeout(()=>{if(net===my&&!p.destroyed)try{p.reconnect()}catch(e){}},2000);});
-  p.on('connection',(c)=>{c.seen=Date.now();
-    c.on('data',(m)=>{if(net!==my||!m||typeof m!=='object')return;c.seen=Date.now();if(m.t==='ping')return send(c,{t:'pong'});if(m.t==='hallo')return hostRein(c,m);
+  p.on('connection',(c)=>annehmen(my,c));
+}
+function annehmen(my,c){
+    if(net!==my)return;c.seen=Date.now();
+    c.on('data',(m)=>{if(net!==my||!m||typeof m!=='object')return;c.seen=Date.now();if(m.t==='ping')return send(c,{t:'pong',n:my.n||0});if(m.t==='hallo')return hostRein(c,m);
       const i=my.leute.findIndex((l)=>l.conn===c);if(i>=0&&m.t==='zug'&&my.S)zug(i,m);});
-    c.on('close',()=>hostRaus(c));c.on('error',()=>hostRaus(c));});
+    c.on('close',()=>hostRaus(c));c.on('error',()=>hostRaus(c));
 }
 function hostRein(c,m){
   const key=clean(m.key,40);let name=clean(m.name,14)||'Gast',i=net.leute.findIndex((l)=>l.key===key);
@@ -111,12 +117,13 @@ function hostRaus(c){
 }
 setInterval(()=>{if(net&&net.rolle==='host')net.leute.forEach((l)=>{if(l.conn&&Date.now()-l.conn.seen>14000){const c=l.conn;hostRaus(c);try{c.close()}catch(e){}}});},3000);
 function sync(){
+  net.n=(net.n||0)+1;
   if(net.S){
-    net.leute.forEach((l,i)=>{if(l.conn)send(l.conn,{t:'sicht',v:Engine.view(net.S,i),ton:!!N});});
+    net.leute.forEach((l,i)=>{if(l.conn)send(l.conn,{t:'sicht',n:net.n,v:Engine.view(net.S,i),ton:!!N});});
     V=Engine.view(net.S,net.ich);bild='spiel';
     const {songs,...rest}=net.S;setze('host',net.S.phase==='over'?null:JSON.stringify({code:net.code,goal:net.goal,mix:net.mix,ich:net.ich,leute:net.leute.map((l)=>({key:l.key,name:l.name})),S:rest}));
     musik();
-  }else net.leute.forEach((l,i)=>{if(l.conn)send(l.conn,{t:'lobby',namen:net.leute.map((x)=>x.name),ich:i,code:net.code});});
+  }else net.leute.forEach((l,i)=>{if(l.conn)send(l.conn,{t:'lobby',n:net.n,namen:net.leute.map((x)=>x.name),ich:i,code:net.code});});
   male();
 }
 function start(){net.S=Engine.newGame(SONGS,net.leute.map((l)=>l.name),{goal:net.goal,mix:net.mix},rnd);net.leute.forEach((l,i)=>net.S.players[i].on=i===net.ich||!!l.conn);ton.uri=null;sync();}
@@ -138,27 +145,35 @@ function hostTu(w){const S=net.S;if(w==='aufdecken')Engine.reveal(S);if(w==='ueb
 function gastRein(code,name){
   setze('name',name);net={rolle:'gast',code,name,offen:false,da:false,letzt:Date.now()};bild='warten';fehler='';gastPeer();male();
 }
+/* Zuerst direkt (WebRTC). Klappt das nicht in 4 Sekunden, über den verschlüsselten Umweg. */
 function gastPeer(){
-  const my=net;clearTimeout(my.tm);try{my.peer&&my.peer.destroy()}catch(e){}
-  const p=my.peer=new Peer(peerOpt());my.letzt=Date.now();
-  const nochmal=()=>{if(net!==my||my.peer!==p)return;my.offen=false;male();clearTimeout(my.tm);my.tm=setTimeout(()=>net===my&&gastPeer(),2500);};
-  p.on('open',()=>{if(net!==my||my.peer!==p)return;const c=my.conn=p.connect(PRE+my.code,{reliable:true,serialization:'json'});
-    c.on('open',()=>{my.letzt=Date.now();send(c,{t:'hallo',key:KEY,name:my.name});});
-    c.on('data',(m)=>{if(net===my&&my.conn===c)gastMsg(m);});c.on('close',nochmal);c.on('error',nochmal);});
-  p.on('error',(e)=>{if(net!==my||my.peer!==p)return;if(!my.da)raus(netText(e));else nochmal();});
+  const my=net;clearTimeout(my.tm);clearTimeout(my.tr);const alt=my.conn;my.conn=null;try{alt&&alt.close()}catch(e){}try{my.peer&&my.peer.destroy()}catch(e){}my.peer=null;
+  const lauf=my.lauf=(my.lauf||0)+1,gilt=()=>net===my&&my.lauf===lauf;my.letzt=Date.now();my.antwort=false;
+  const nochmal=()=>{if(!gilt())return;my.offen=false;male();clearTimeout(my.tm);my.tm=setTimeout(()=>gilt()&&gastPeer(),1500);};
+  const nimm=(c)=>{
+    c.on('open',()=>{if(!gilt()||my.antwort)return;send(c,{t:'hallo',key:KEY,name:my.name});});
+    c.on('data',(m)=>{if(!gilt())return;if(!my.antwort){my.antwort=true;my.conn=c;clearTimeout(my.tr);if(c.relay)my.umweg=true;}if(my.conn===c)gastMsg(m);else if(c.relay)c.close();});
+    const zu=()=>{if(gilt()&&my.conn===c)nochmal();};c.on('close',zu);c.on('error',zu);return c;};
+  const umweg=(nr)=>{if(!gilt()||my.antwort||nr>=Relay.anzahl*2)return;const c=nimm(Relay.gast(my.code,nr,RELAYS));my.tr=setTimeout(()=>{if(gilt()&&!my.antwort){c.close();umweg(nr+1);}},6000);};
+  if(my.umweg||NUR_RELAY)return umweg(0);
+  my.tr=setTimeout(()=>umweg(0),4000);
+  const p=my.peer=new Peer(peerOpt());
+  p.on('open',()=>{if(gilt()&&my.peer===p)nimm(p.connect(PRE+my.code,{reliable:true,serialization:'json'}));});
+  p.on('error',()=>{if(!gilt()||my.peer!==p||my.antwort)return;clearTimeout(my.tr);umweg(0);});
 }
 function gastMsg(m){
   if(!m||typeof m!=='object')return;const my=net;my.letzt=Date.now();
-  if(m.t==='pong')return;
+  if(m.t==='pong'){if(my.n!==undefined&&m.n!==undefined&&m.n!==my.n)send(my.conn,{t:'hallo',key:KEY,name:my.name});return;}
+  if(m.n!==undefined)my.n=m.n;
   if(m.t==='lobby'&&Array.isArray(m.namen)){my.da=my.offen=true;my.namen=m.namen.slice(0,10).map((x)=>clean(x,14));my.ich=m.ich;bild='lobby';V=null;setze('raum',my.code);male();}
   if(m.t==='sicht'&&m.v&&Array.isArray(m.v.players)){my.da=my.offen=true;my.ton=!!m.ton;V=m.v;bild='spiel';setze('raum',my.code);male();}
   if(m.t==='hinweis')toast(clean(m.msg,160));if(m.t==='nein')raus(clean(m.msg,160));
   if(m.t==='ende'){setze('raum',null);raus('Das Spiel wurde beendet.');}
 }
-setInterval(()=>{if(!net||net.rolle!=='gast')return;if(net.offen)send(net.conn,{t:'ping'});const w=Date.now()-net.letzt;if(net.da&&w>12000)net.offen&&(net.offen=false,male()),gastPeer();else if(!net.da&&w>20000)raus('Keine Direktverbindung zum Raum. Am besten sind alle im selben WLAN.');},4000);
+setInterval(()=>{if(!net||net.rolle!=='gast')return;if(net.offen)send(net.conn,{t:'ping'});const w=Date.now()-net.letzt;if(net.da&&w>12000)net.offen&&(net.offen=false,male()),gastPeer();else if(!net.da&&w>28000)raus('Raum nicht gefunden. Stimmt der Code, und ist das Gerät mit dem Raum noch offen?');},4000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;wach();if(net&&net.rolle==='gast'&&net.da&&Date.now()-net.letzt>6000)gastPeer();});
 async function wach(){try{if(net&&navigator.wakeLock&&!document.hidden)await navigator.wakeLock.request('screen')}catch(e){}}
-function raus(msg){const n=net;net=null;V=null;bild='start';fehler=msg||'';if(n){clearTimeout(n.tm);if(n.rolle==='host'){n.leute.forEach((l)=>send(l.conn,{t:'ende'}));if(N)N.stop();}setTimeout(()=>{try{n.peer.destroy()}catch(e){}},300);}ton.uri=null;male();}
+function raus(msg){const n=net;net=null;V=null;bild='start';fehler=msg||'';if(n){clearTimeout(n.tm);if(n.rolle==='host'){n.leute.forEach((l)=>send(l.conn,{t:'ende'}));if(N)N.stop();}clearTimeout(n.tr);setTimeout(()=>{try{n.peer&&n.peer.destroy()}catch(e){}try{n.relay&&n.relay.close()}catch(e){}try{n.conn&&n.conn.close()}catch(e){}},400);}ton.uri=null;male();}
 function verlassen(){if(net&&V&&V.phase!=='over'&&!confirm(net.rolle==='host'?'Raum schließen? Das Spiel endet für alle.':'Spiel verlassen?'))return;if(net&&net.rolle==='host')setze('host',null);else setze('raum',null);raus();}
 window.goBack=()=>{if(net){verlassen();return true}if(bild!=='start'){bild='start';male();return true}if(N){location.href='index.html';return true}return false;};
 
@@ -166,19 +181,23 @@ window.goBack=()=>{if(net){verlassen();return true}if(bild!=='start'){bild='star
 function musik(){
   const S=net.S;if(!N)return;
   if(S.phase==='over'||S.song==null){N.stop();ton.uri=null;return;}
-  const id=SONGS[S.song][3];if(ton.uri===id)return;ton={uri:id,an:false,ende:false};N.play(id,appId());
+  const id=SONGS[S.song][3];if(ton.uri===id)return;tonStart(id);
 }
 const appId=()=>{try{return localStorage.getItem('cid')||''}catch(e){return ''}};
-function vonVorn(){if(ton.ende){N.play(ton.uri,appId());return;}N.seek(0);N.resume();}
+function tonStart(id){ton={uri:id,an:false,ende:false,lief:false,text:'Song startet …'};N.play(id,appId());}
+function vonVorn(){if(ton.ende||!ton.lief)return tonStart(ton.uri),male();N.seek(0);N.resume();}
+function tonTaste(){if(ton.an)N.pause();else if(ton.lief&&!ton.ende)N.resume();else{tonStart(ton.uri);male();}}
 window.onNative=(t,d)=>{
   if(!net||!net.S)return;
-  if(t==='state')ton.an=d[0]==='1',ton.ende=false;if(t==='ended')ton.an=false,ton.ende=true;
+  if(t==='state'){ton.an=d[0]==='1';ton.ende=false;ton.text='';ton.fehler=false;if(ton.an)ton.lief=true;}if(t==='ended'){ton.an=false;ton.ende=true;ton.text='Song zu Ende';}
+  if(t==='connecting')ton.text='Verbinde mit Spotify …';if(t==='auth')ton.text='Bitte in Spotify zustimmen.';if(t==='connected')ton.text='Song startet …';if(t==='leise')toast('Die Medienlautstärke steht auf 0.',8000);
   if(t==='error'){ton.an=false;
-    if(d==='unavailable'&&net.S.phase==='place'&&(net.tausch=(net.tausch||0)+1)<4){toast('Song nicht verfügbar, wird ersetzt.');return hostTu('tausch');}
-    toast(d==='nospotify'?'Die Spotify-App fehlt auf diesem Handy.':'Spotify meldet: '+d,8000);ton.ende=true;}
+    if(d==='unavailable'&&net.S.phase==='place'&&(net.tausch=(net.tausch||0)+1)<3){toast('Song nicht verfügbar, wird ersetzt.');return hostTu('tausch');}
+    ton.text=tonFehler(d);ton.fehler=true;ton.lief=false;}
   if(t==='state')net.tausch=0;
-  if(t==='state'||t==='ended'||t==='error')male();
+  male();
 };
+const tonFehler=(t)=>t==='nospotify'?'Die Spotify-App fehlt auf diesem Handy.':t==='timeout'?'Spotify antwortet nicht. Öffne Spotify kurz, spiele dort irgendeinen Song an und komm zurück.':t==='unavailable'?'Spotify startet den Song nicht.':/^auth/.test(t)?'Spotify hat die Freigabe abgelehnt ('+t.slice(5)+'). Prüfe die Werte im Spotify-Dashboard.':/NotLoggedIn/.test(t)?'Bitte zuerst in der Spotify-App anmelden.':/Offline/.test(t)?'Spotify ist im Offline-Modus.':/AuthenticationFailed|NotAuthorized/.test(t)?'Spotify lehnt die App ab. Prüfe Client-ID, Package-Name, SHA1 und Redirect URI im Dashboard.':'Spotify meldet: '+t;
 
 /* ---------- Oberfläche ---------- */
 const kopf=(t)=>`<div class="kopf"><button class="rund leise" aria-label="Zurück" onclick="goBack()">←</button><h2>${t}</h2></div>`;
@@ -216,7 +235,7 @@ function mLobby(){
   const h=net.rolle==='host',n=h?net.leute.map((l)=>l.name):net.namen;
   if(h&&!net.offen)return `${kopf('Raum öffnet …')}<div style="width:150px;margin:12vh auto">${platte(true)}</div>`;
   return `${kopf(h?'Alle rein!':'Du bist dabei')}${h?`<div class="code">${net.code}</div><div class="qr">${qrSvg(basis()+'?raum='+net.code)}</div><p style="text-align:center">Mit der Handykamera scannen oder Link schicken.</p><button class="leise" onclick="teilen()">Einladung teilen</button>`:'<p>Gleich geht es los. Lass diese Seite offen.</p>'}
-  <ul class="leute">${n.map((x,i)=>`<li><b>${esc(x)}</b><span class="klein">${i===net.ich?'du':''}</span></li>`).join('')||'<li class="klein">Noch niemand da</li>'}</ul>
+  <ul class="leute">${n.map((x,i)=>`<li><b>${esc(x)}</b><span class="klein">${i===net.ich?'du':h&&net.leute[i].conn&&net.leute[i].conn.relay?'über Internet':''}</span></li>`).join('')||'<li class="klein">Noch niemand da</li>'}</ul>
   ${h?`<div class="unten"><button class="haupt" ${n.length<1?'disabled':''} onclick="start()">Spiel starten${n.length?` (${n.length})`:''}</button></div>`:''}`;
 }
 async function teilen(){const u=basis()+'?raum='+net.code,t='Spiel mit bei Plattenjahr: '+u;if(N&&N.share)return N.share(t);try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(u);toast('Link kopiert');}}catch(e){if(e.name!=='AbortError')toast(u,9000);}}
@@ -243,7 +262,7 @@ function mSpiel(){
   const spielt=v.phase==='place'||v.phase==='object';
   if(v.phase==='reveal'&&v.song)mitte=`<div class="auf" style="--f:${farbe(v.song[0])}"><div class="j">${+v.song[0]}</div><p class="t">${esc(v.song[2])}</p><p>${esc(v.song[1])}</p></div>`;
   if(h&&!N&&spielt&&net.S.song!=null){const id=SONGS[net.S.song][3];mitte=`<div class="box" style="text-align:center"><div class="qr">${qrSvg('PJ1:'+id)}</div><p class="klein">Mit der Plattenjahr-App scannen. Kein Gerät mit App? <a href="https://open.spotify.com/track/${id}" target="_blank" rel="noopener">In Spotify öffnen</a> (verrät den Titel).</p></div>`;}
-  if(h&&N&&v.phase!=='over')mitte+=`<div class="reihe"><button class="leise" onclick="ton.an?N.pause():ton.ende?vonVorn():N.resume()">${ton.an?'Pause':'Abspielen'}</button><button class="leise" onclick="vonVorn()">Von vorn</button></div>`;
+  if(h&&N&&v.phase!=='over')mitte+=`<div class="reihe"><button class="leise" onclick="tonTaste()">${ton.an?'Pause':'Abspielen'}</button><button class="leise" onclick="vonVorn()">Von vorn</button></div>${ton.text?`<p class="klein" style="text-align:center">${esc(ton.text)}</p>`:''}${ton.fehler?`<div class="box"><p class="klein">Notlösung: Song in Spotify öffnen. Schau dann nicht auf dieses Handy, dort steht der Titel.</p><button class="leise" onclick="N.openTrack('${ton.uri}')">In Spotify öffnen</button></div>`:''}`;
   if(dran&&v.phase==='place'){
     knopf=wahl===null?`<div class="reihe"><button class="leise" ${mich.jokers<1?'disabled':''} onclick="tu('neuersong')">Anderer Song<br><span class="klein">1 Joker</span></button><button class="leise" ${mich.jokers<3?'disabled':''} onclick="tu('kaufen')">Karte kaufen<br><span class="klein">3 Joker</span></button></div>`
     :`<label>Exaktes Jahr? Bringt 1 Joker (freiwillig)<input id="jahr" inputmode="numeric" maxlength="4" placeholder="z. B. 1984" value="${esc(jahr)}" oninput="jahr=this.value"></label><button class="haupt" onclick="legen()">Hier einordnen: ${lueckeText(c.line,wahl)}</button>`;

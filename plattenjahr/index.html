@@ -62,7 +62,8 @@ const code0=(new URLSearchParams(location.search).get('raum')||'').toUpperCase()
 /* ---------- Netz: Der Host führt das Spiel, alle anderen schicken nur ihre Züge ---------- */
 function peerOpt(){
   const o={debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'},
-    {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}]}};
+    {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'},
+    {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turns:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}};
   if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){const b=new URLSearchParams(location.search).get('broker');if(b){const [h,p]=b.split(':');Object.assign(o,{host:h,port:+p,path:'/',secure:false});}}
   return o;
 }
